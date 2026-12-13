@@ -2,8 +2,14 @@
 
 const { homedir } = require('node:os');
 const { deployReference, userDirectory } = require('./shortcut-reference.cjs');
+const { deploySnippets, parseJsonc, snippetText, snippetsFileName } = require('./snippets.cjs');
 
 const insertSnippet = { label: 'Snippets: Insert Snippet', id: 'editor.action.insertSnippet' };
+const keybindingsLog = {
+  label: 'Developer: Toggle Keyboard Shortcuts Troubleshooting',
+  id: 'workbench.action.toggleKeybindingsLog',
+};
+const copySnippet = { label: 'Command Kit: Copy Snippet', id: 'myCommands.copySnippet' };
 const openShortcuts = { label: 'Open VS Code Shortcut Reference', id: 'myCommands.openCopilotShortcuts' };
 const menuCommands = [
   { label: 'Command Kit: Open', id: 'myCommands.open' },
@@ -19,10 +25,17 @@ const defaults = [
   { label: 'MCP: Browse MCP Servers', id: 'workbench.mcp.browseServers' },
   insertSnippet,
   ...menuCommands,
+  keybindingsLog,
+  copySnippet,
 ];
 
 const storageKey = 'favorites';
 const insertSnippetMigrationKey = 'insertSnippetDefaultAdded';
+// Defaults added after release: each is appended to an existing list once.
+const addedDefaults = [
+  ['keybindingsLogDefaultAdded', keybindingsLog],
+  ['copySnippetDefaultAdded', copySnippet],
+];
 const menuFavoritesMigrationKey = 'menuFavoritesUpdated';
 const menuLabelsMigrationKey = 'commandKitLabelsUpdated';
 const shortcutsMigrationKey = 'copilotShortcutsDefaultAdded';
@@ -69,6 +82,22 @@ function activate(context, vscode = require('vscode')) {
     await notifyError(error);
     return undefined;
   });
+  const snippets = deploySnippets(context, vscode, Uri.file(userDirectory())).then((result) => {
+    if (result.kept.length) {
+      void window.showWarningMessage(
+        `Command Kit: Kept your edited snippet(s) in ${snippetsFileName}: ${result.kept.join(', ')}.`,
+        'Open Snippets',
+      ).then(async (choice) => {
+        if (choice === 'Open Snippets') {
+          await window.showTextDocument(await workspace.openTextDocument(result.target));
+        }
+      }).catch(notifyError);
+    }
+    return result;
+  }, async (error) => {
+    await notifyError(error);
+    return undefined;
+  });
   const favorites = () => context.globalState.get(storageKey, defaults);
   const save = (list) => context.globalState.update(storageKey, list);
   let migration;
@@ -79,6 +108,14 @@ function activate(context, vscode = require('vscode')) {
         await save([...saved, insertSnippet]);
       }
       await context.globalState.update(insertSnippetMigrationKey, true);
+    }
+    for (const [key, favorite] of addedDefaults) {
+      if (context.globalState.get(key)) continue;
+      const saved = context.globalState.get(storageKey);
+      if (saved && !saved.some((item) => item.id === favorite.id)) {
+        await save([...saved, favorite]);
+      }
+      await context.globalState.update(key, true);
     }
     if (!context.globalState.get(menuFavoritesMigrationKey)) {
       const saved = context.globalState.get(storageKey);
@@ -222,6 +259,37 @@ function activate(context, vscode = require('vscode')) {
     await save(list);
   }
 
+  async function copySnippetText() {
+    const target = (await snippets)?.target ??
+      Uri.joinPath(Uri.file(userDirectory()), 'snippets', snippetsFileName);
+    let bytes;
+    try {
+      bytes = await workspace.fs.readFile(target);
+    } catch (error) {
+      if (error.code !== 'FileNotFound') throw error;
+      throw new Error(`${snippetsFileName} was not found. Reload VS Code to install the kit snippets.`);
+    }
+    const items = Object.entries(parseJsonc(new TextDecoder().decode(bytes)))
+      .filter(([, snippet]) => snippet && typeof snippet === 'object' && 'body' in snippet)
+      .map(([name, snippet]) => ({
+        label: name,
+        description: [snippet.prefix].flat().filter(Boolean).join(', '),
+        detail: typeof snippet.description === 'string' ? snippet.description : undefined,
+        snippet,
+      }));
+    if (!items.length) {
+      await window.showInformationMessage(`Command Kit: No snippets in ${snippetsFileName}.`);
+      return;
+    }
+    const selected = await window.showQuickPick(items, {
+      title: 'Command Kit: Copy Snippet', matchOnDescription: true, matchOnDetail: true,
+    });
+    if (!selected) return;
+    await vscode.env.clipboard.writeText(snippetText(selected.snippet.body));
+    const paste = process.platform === 'darwin' ? 'Cmd+V' : 'Ctrl+V';
+    await window.showInformationMessage(`Command Kit: Copied "${selected.label}". Paste it with ${paste}.`);
+  }
+
   const reportErrors = (fn) => async () => {
     try {
       await migrate();
@@ -233,6 +301,7 @@ function activate(context, vscode = require('vscode')) {
   context.subscriptions.push(
     commands.registerCommand('myCommands.open', reportErrors(open)),
     commands.registerCommand('myCommands.manage', reportErrors(manage)),
+    commands.registerCommand(copySnippet.id, reportErrors(copySnippetText)),
     commands.registerCommand(openShortcuts.id, reportErrors(async () => {
       const deployed = await reference;
       if (!deployed) return;
@@ -241,7 +310,7 @@ function activate(context, vscode = require('vscode')) {
       await commands.executeCommand('markdown-preview-enhanced.openPreview');
     })),
   );
-  return reference.then(() => undefined);
+  return Promise.all([reference, snippets]).then(() => undefined);
 }
 
 module.exports = { activate };
