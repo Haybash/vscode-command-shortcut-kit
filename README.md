@@ -165,3 +165,9 @@ list first if you want to keep it.
 Import only backups you trust. Backups contain display names and command IDs,
 not your shortcuts, snippets, MCP settings, or credentials. To move your
 snippets, copy `my-snippets.code-snippets` from the `snippets` folder above.
+
+## License
+
+[MIT](LICENSE) © 2026 Haybash. You can use, change and share this kit, including
+in your own projects, as long as you keep the copyright notice and the license
+text with any copy or substantial part of it.

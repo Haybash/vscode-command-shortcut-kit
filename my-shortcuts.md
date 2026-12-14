@@ -14,12 +14,12 @@
 | `Ctrl+3` | Developer: Reload Window | Reload the current VS Code window. | Yes (Command Kit) |
 | `Ctrl+4` | Browser: Open Integrated Browser | Open VS Code's integrated browser. | Yes (Command Kit) |
 | `Ctrl+5` | Command Kit: Open VS Code Shortcut Reference | Open this file and launch Markdown Preview Enhanced if installed. | Yes (Command Kit) |
-| `Ctrl+6` | | Planned remap; action not yet chosen. | No |
+| `Ctrl+6` | Command Kit: Copy Snippet | Copy a snippet from `my-snippets.code-snippets` as plain text, to paste into chat boxes where snippets cannot run, such as Claude Code's. | Yes (Command Kit) |
 | `Ctrl+7` | | Planned remap; action not yet chosen. | No |
 | `Ctrl+8` | | Planned remap; action not yet chosen. | No |
 | `Ctrl+9` | | Planned remap; action not yet chosen. | No |
 
-On macOS, the three Command Kit remaps above use the **Control** key, not Command. Existing user keybindings take precedence over extension defaults.
+On macOS, the four Command Kit remaps above use the **Control** key, not Command. Existing user keybindings take precedence over extension defaults.
 
 ## System shortcuts
 
